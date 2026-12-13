@@ -8,3 +8,13 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Node / Electron dependencies
+node_modules/
+
+# Runtime logs, test outputs, and agent scratch workspace
+data/
+workspace/
+
+# macOS
+.DS_Store
