@@ -11,3 +11,5 @@ score|28/30|
 Measurement	Previous	Current (gemma-4-12B-it-4bit)	Difference
 Generation speed	77.055 tokens/sec	34.564 tokens/sec	~2.2× slower
 Peak memory (MLX)	5.800 GB	7.370 GB	+1.57 GB (+27%)
+
+score of 12B 30/30

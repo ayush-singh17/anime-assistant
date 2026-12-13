@@ -22,6 +22,9 @@ function initialPosition() {
 }
 
 app.whenReady().then(() => {
+  const token = fs.readFileSync(path.join(__dirname, "..", "data", ".token"), "utf8").trim();
+  ipcMain.handle("token", () => token);
+
   win = new BrowserWindow({
     width: 320, height: 420, ...initialPosition(),
     transparent: true, frame: false, hasShadow: false, resizable: false,
@@ -56,7 +59,7 @@ app.whenReady().then(() => {
   ipcMain.handle("chat", async (_, text) => {
     const response = await fetch("http://localhost:8000/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Token": token },
       body: JSON.stringify({ text })
     });
     if (!response.ok) throw new Error("Chat server returned HTTP " + response.status);
@@ -79,6 +82,15 @@ app.whenReady().then(() => {
     win.webContents.send("talk");
   });
   if (!registered) console.warn("The talk shortcut is already in use.");
+
+  const STOP = path.join(__dirname, "..", "data", "STOP");
+  const toggleStop = () => {
+    if (fs.existsSync(STOP)) fs.unlinkSync(STOP); else fs.writeFileSync(STOP, "");
+    return fs.existsSync(STOP);
+  };
+  ipcMain.handle("stop-state", () => fs.existsSync(STOP));
+  ipcMain.handle("stop-toggle", () => toggleStop());
+  globalShortcut.register("CommandOrControl+Shift+K", () => win.webContents.send("stop", toggleStop()));
 });
 
 app.on("window-all-closed", () => app.quit());

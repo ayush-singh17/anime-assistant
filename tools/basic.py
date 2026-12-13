@@ -1,6 +1,6 @@
 import shlex, subprocess
 from langchain_core.tools import tool
-from agent.safety import ROOT, WORKSPACE, resolve, path_ok, guarded
+from agent.safety import ROOT, WORKSPACE, resolve, path_ok, guarded, redact
 
 ALLOWED_APPS = {"Safari", "Notes", "Calendar", "Music"}
 SAFE_CMDS = {"ls", "pwd", "date", "whoami", "df", "echo"}
@@ -22,13 +22,22 @@ def list_files(folder: str = ".") -> str:
         return "DENIED: outside project folder"
     return "\n".join(x.name for x in resolve(folder).iterdir())[:4000]
 
+def read_text_file(path: str) -> str:
+    """Read a text file inside the project folder (first 4000 characters)."""
+    if not path_ok(path):
+        return "DENIED: outside project folder"
+    p = resolve(path)
+    if p.is_relative_to(ROOT) and any(x.startswith(".") for x in p.relative_to(ROOT).parts):
+        return "DENIED: hidden files are not readable"
+    return p.read_text(errors="replace")[:4000]
+
 def write_file(name: str, content: str) -> str:
     """Write a text file into workspace/. name is a path relative to workspace/."""
     p = (WORKSPACE / name).resolve()
     if not p.is_relative_to(WORKSPACE):
         return "DENIED: can only write inside workspace/"
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(content)
+    p.write_text(redact(content))
     return f"Wrote {p}"
 
 def run_shell(cmd: str) -> str:
@@ -42,4 +51,4 @@ def run_shell(cmd: str) -> str:
     r = subprocess.run(parts, capture_output=True, text=True, timeout=10, cwd=ROOT)
     return (r.stdout + r.stderr)[:4000]
 
-TOOLS_LC = [tool(guarded(f)) for f in (read_clipboard, open_app, list_files, write_file, run_shell)]
+TOOLS_LC = [tool(guarded(f)) for f in (read_clipboard, open_app, list_files, read_text_file, write_file, run_shell)]

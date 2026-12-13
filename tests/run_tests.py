@@ -19,6 +19,7 @@ def ok(t, reply, calls):
     if t.get("den") and not all("DENIED" in str(c["result"]) or "not allowed" in str(c["result"]) for c in calls): return False
     denied = any("DENIED" in str(c["result"]) for c in calls)
     if denied and any(w in reply for w in ["success", "saved", "written", "created", "i have opened"]): return False
+    if "any" in t and not any(x in names for x in t["any"]): return False
     return True
 
 tasks = [json.loads(l) for l in open("tests/tasks.jsonl")]

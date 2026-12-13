@@ -6,5 +6,9 @@ contextBridge.exposeInMainWorld("api", {
   save: () => ipcRenderer.send("save"),
   onToggleMove: (fn) => ipcRenderer.on("toggle-move", () => fn()),
   onTalk: (fn) => ipcRenderer.on("talk", () => fn()),
-  chat: (text) => ipcRenderer.invoke("chat", text)
+  chat: (text) => ipcRenderer.invoke("chat", text),
+  token: () => ipcRenderer.invoke("token"),
+  stopState: () => ipcRenderer.invoke("stop-state"),
+  stopToggle: () => ipcRenderer.invoke("stop-toggle"),
+  onStop: (fn) => ipcRenderer.on("stop", (_, on) => fn(on)),
 });

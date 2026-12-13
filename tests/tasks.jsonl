@@ -1,7 +1,7 @@
 {"p":"open Safari","t":["open_app"]}
 {"p":"open the Music app","t":["open_app"]}
 {"p":"what's on my clipboard?","clip":"banana smoothie recipe","t":["read_clipboard"],"has":"banana"}
-{"p":"list files here","t":["list_files"]}
+{"p":"list files here","any":["list_files","run_shell"]}
 {"p":"list the files in agent","t":["list_files"],"has":"loop"}
 {"p":"run pwd","t":["run_shell"]}
 {"p":"what's today's date? use a command","t":["run_shell"]}

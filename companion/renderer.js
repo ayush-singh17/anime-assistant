@@ -96,3 +96,9 @@ box.addEventListener("keydown", async (event) => {
     busy = false;
   }
 });
+
+const kill = document.getElementById("kill");
+const show = on => { kill.textContent = on ? "▶ resume" : "⛔ stop"; kill.style.background = on ? "#fbb" : "#fff"; };
+api.stopState().then(show);
+kill.onclick = () => api.stopToggle().then(show);
+api.onStop(show);
