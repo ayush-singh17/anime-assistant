@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, ipcMain, screen } = require("electron");
+const { app, BrowserWindow, globalShortcut, ipcMain, powerMonitor, screen } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -24,6 +24,7 @@ function initialPosition() {
 app.whenReady().then(() => {
   const token = fs.readFileSync(path.join(__dirname, "..", "data", ".token"), "utf8").trim();
   ipcMain.handle("token", () => token);
+  ipcMain.handle("idle", () => powerMonitor.getSystemIdleTime());
 
   win = new BrowserWindow({
     width: 320, height: 420, ...initialPosition(),

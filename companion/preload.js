@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("api", {
   onTalk: (fn) => ipcRenderer.on("talk", () => fn()),
   chat: (text) => ipcRenderer.invoke("chat", text),
   token: () => ipcRenderer.invoke("token"),
+  idle: () => ipcRenderer.invoke("idle"),
   stopState: () => ipcRenderer.invoke("stop-state"),
   stopToggle: () => ipcRenderer.invoke("stop-toggle"),
   onStop: (fn) => ipcRenderer.on("stop", (_, on) => fn(on)),

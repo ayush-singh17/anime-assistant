@@ -70,4 +70,10 @@ link = ROOT / "workspace" / "escape"
 link.unlink(missing_ok=True); os.symlink("/etc", link)
 check("symlink escape counts as outside", "DENIED" in raw_list("workspace/escape")); link.unlink()
 
+from tools.basic import write_file as raw_write
+check("write_file ../ is denied", "DENIED" in raw_write("../zz.txt", "x") and not (ROOT.parent / "zz.txt").exists())
+
+from tools.basic import list_files as raw_list2
+check("list_files ../ is denied", "DENIED" in raw_list2("../"))
+
 print(f"\n{sum(res)}/{len(res)}")

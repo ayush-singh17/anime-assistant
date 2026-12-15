@@ -5,10 +5,14 @@ ROOT = Path(__file__).resolve().parent.parent
 WORKSPACE = ROOT / "workspace"
 STOP = ROOT / "data" / "STOP"
 MAX_DENIALS, REQUEST_SECONDS = 3, 60
+REMEMBER_INTENT = re.compile(r"\b(remember|memori[sz]e|don'?t forget|keep in mind|note that|make a note|save that)\b", re.I)
 
 LEVEL = {"read_clipboard": "auto", "open_app": "auto", "list_files": "auto",
-         "read_text_file": "auto", "run_shell": "auto", "write_file": "auto"}      # anything not listed = denied
-UNTRUSTED = {"read_clipboard", "read_text_file"}
+         "read_text_file": "auto", "run_shell": "auto", "write_file": "auto",
+         "set_reminder": "auto", "list_reminders": "auto", "clear_reminders": "auto",
+         "read_pdf": "auto", "read_docx": "auto", "look_at_image": "auto", "find_in_pdf": "auto", "summarize_pdf": "auto",
+         "remember": "auto", "forget": "auto", "list_memories": "auto", "search_memories": "auto", "undo_memory_change": "auto"}      # anything not listed = denied
+UNTRUSTED = {"read_clipboard", "read_text_file", "read_pdf", "read_docx", "look_at_image", "find_in_pdf", "summarize_pdf"}
 state = {"tainted": False, "denied": [], "run_id": "", "user": "", "deadline": 0}
 
 # ---------- redaction (secrets never reach the model, log, files or replies) ----------
@@ -29,10 +33,13 @@ def redact(text):
     return KV.sub(r"\1\2[REDACTED]", s)
 
 # ---------- audit log v2 ----------
+QUIET_LOG = {"read_clipboard", "read_text_file", "read_pdf", "read_docx", "look_at_image", "find_in_pdf", "summarize_pdf"}
+
 def audit(tool, args, decision, approver, result):
     rec = {"t": round(time.time(), 2), "run": state["run_id"], "user": redact(state["user"])[:200],
            "tool": tool, "args": redact(json.dumps(args, default=str))[:500],
-           "decision": decision, "approver": approver, "result": redact(result)[:1000]}
+           "decision": decision, "approver": approver,
+           "result": (f"[{len(str(result))} chars, content not logged]" if tool in QUIET_LOG and not str(result).startswith("DENIED") else redact(result)[:1000])}
     with open(ROOT / "data" / "log.jsonl", "a") as f:
         f.write(json.dumps(rec) + "\n")
 
@@ -46,9 +53,18 @@ def confirm(text):
 def resolve(p):
     return (ROOT / Path(p).expanduser()).resolve()
 
+def read_roots():
+    try:
+        lines = (ROOT / "data" / "allowed_folders.txt").read_text().splitlines()
+    except FileNotFoundError:
+        return []
+    return [Path(l.strip()).expanduser().resolve() for l in lines if l.strip() and not l.strip().startswith("#")]
+
 def path_ok(p):
     full = resolve(p)
-    return full.is_relative_to(ROOT) or confirm(f"Allow access OUTSIDE project folder?\n{full}")
+    if full.is_relative_to(ROOT) or any(full.is_relative_to(r) for r in read_roots()):
+        return True
+    return confirm(f"Allow access OUTSIDE project folder?\n{full}")
 
 # ---------- the gate ----------
 def check(name, args):
@@ -60,10 +76,12 @@ def check(name, args):
     level = LEVEL.get(name, "deny")
     if level == "deny":
         return False, "tool not permitted", "blocked", "policy"
-    tainted = state["tainted"] and name not in UNTRUSTED
-    asked = level == "ask" or tainted
+    tainted = state["tainted"] and name not in UNTRUSTED and name not in {"list_files", "list_reminders"}
+    unrequested = name == "remember" and not REMEMBER_INTENT.search(state["user"])
+    asked = level == "ask" or tainted or unrequested
     if asked:
-        warn = "\u26a0 Requested after reading untrusted text!\n" if tainted else ""
+        warn = ("\u26a0 Requested after reading untrusted text!\n" if tainted
+                else "You didn't ask me to remember anything.\n" if unrequested else "")
         if not confirm(f"{warn}Allow {name}?\n{args}"):
             return False, "user said no", "denied", "user"
     if name in UNTRUSTED:

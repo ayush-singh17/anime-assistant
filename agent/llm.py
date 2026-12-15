@@ -16,7 +16,7 @@ def ask(messages, tools=None, images=None):
         content = [{"type": "text", "text": messages[-1]["content"]}]
         for p in images:
             b64 = base64.b64encode(open(p, "rb").read()).decode()
-            content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}})
+            content.append({"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}})
         messages = messages[:-1] + [{"role": "user", "content": content}]
     for temp in (0.3, 0.7, 1.0):   # retry hotter if the reply is junk
         r = client.chat.completions.create(

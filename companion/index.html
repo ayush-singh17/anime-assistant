@@ -1,28 +1,130 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; script-src 'self'; style-src 'unsafe-inline'">
-  <title>Companion</title>
-  <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; height: 100vh; display: flex; flex-direction: column;
-      align-items: center; overflow: hidden; background: transparent; font: 15px system-ui, sans-serif; }
-    #bubble, #box { width: 90%; margin: 4px 0; padding: 8px 12px; border-radius: 12px;
-      background: white; color: #222; }
-    #bubble { max-height: 120px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-    #char { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%;
-      min-height: 0; object-fit: contain; user-select: none; -webkit-user-drag: none;
-      touch-action: none; }
-    #char.move-ready { cursor: grab; outline: 2px dashed #8e89e5; outline-offset: -2px; }
-    #char.dragging { cursor: grabbing; }
-  </style>
-  <script src="renderer.js" defer></script>
-</head>
-<body>
-  <div id="bubble" class="hit" role="status" hidden></div>
-  <input id="box" class="hit" aria-label="Message" placeholder="Talk to me…" hidden>
-  <img id="char" src="char.png" alt="Desktop companion" draggable="false">
-  <button id="kill" class="hit" style="position:absolute;top:4px;right:4px;border:1px solid #888;border-radius:8px;padding:2px 8px;cursor:pointer"></button>
-</body>
-</html>
+<html><body style="margin:0;background:transparent;overflow:hidden;font-family:sans-serif">
+<style>
+  #char { transform-origin: 50% 100%; transition: filter .6s; }
+  .idle { animation: breathe 4s ease-in-out infinite; }
+  .sleep { animation: breathe 9s ease-in-out infinite; filter: brightness(.6) saturate(.5); }
+  .bounce { animation: bounce .55s; }
+  .think { animation: wobble 2.6s ease-in-out infinite; }
+  @keyframes breathe { 0%,100% { transform: scale(1,1); } 50% { transform: scale(1.015,1.03); } }
+  @keyframes bounce { 0%,100% { transform: translateY(0); } 30% { transform: translateY(-14px); } 60% { transform: translateY(0); } 80% { transform: translateY(-5px); } }
+  @keyframes wobble { 0%,100% { transform: rotate(-0.6deg); } 50% { transform: rotate(0.6deg); } }
+  #zzz { display: none; position: absolute; top: 40px; right: 30px; font-size: 24px; }
+</style>
+<button id="quiet" class="hit" style="position:absolute;top:4px;left:4px;border:1px solid #888;border-radius:8px;padding:2px 8px;cursor:pointer;z-index:5;background:#fff"></button>
+<button id="kill" class="hit" style="position:absolute;top:4px;right:4px;border:1px solid #888;border-radius:8px;padding:2px 8px;cursor:pointer;z-index:5"></button>
+<div id="bubble" class="hit" style="display:none;background:#fff;color:#222;border-radius:12px;padding:8px;margin:8px;max-height:120px;overflow:auto"></div>
+<input id="box" class="hit" placeholder="talk to me…" style="display:none;width:90%;margin:0 5%">
+<div id="zzz">💤</div>
+<img id="char" class="hit idle" src="char.jpeg" style="width:100%">
+<script>
+const char = document.getElementById("char"), box = document.getElementById("box"),
+      bubble = document.getElementById("bubble"), zzz = document.getElementById("zzz"),
+      kill = document.getElementById("kill");
+const SLEEP_MS = 120000;   // set to 10000 to test sleeping quickly
+let state = "idle", lastActive = Date.now(), d = null, start = null, moved = false;
+
+// click-through: only .hit elements catch the mouse
+document.querySelectorAll(".hit").forEach(el => {
+  el.onmouseenter = () => { api.hover(true); wake(); };
+  el.onmouseleave = () => { if (!d) api.hover(false); };
+});
+
+// ---- states ----
+function set(s) { state = s; char.className = "hit " + s; zzz.style.display = s === "sleep" ? "block" : "none"; }
+function wake() { lastActive = Date.now(); if (state === "sleep") set("idle"); }
+function react() {
+  if (state !== "idle" && state !== "sleep") return;
+  wake(); set("bounce");
+  setTimeout(() => { if (state === "bounce") set("idle"); }, 550);
+}
+setInterval(() => { if (state === "idle" && Date.now() - lastActive > SLEEP_MS) set("sleep"); }, 3000);
+setInterval(() => {                       // look around now and then
+  if (state !== "idle" || Math.random() > 0.5) return;
+  const r = Math.random() * 2 - 1, x = Math.random() * 4 - 2;
+  char.animate([{ transform: "none" }, { transform: `rotate(${r}deg) translateX(${x}px)` }, { transform: "none" }], { duration: 2400, easing: "ease-in-out" });
+}, 20000);
+
+// ---- drag (a click without movement counts as a poke) ----
+char.onmousedown = e => { d = { x: e.screenX, y: e.screenY }; start = { ...d }; moved = false; };
+window.onmousemove = e => {
+  if (!d) return;
+  if (Math.abs(e.screenX - start.x) + Math.abs(e.screenY - start.y) > 4) moved = true;
+  api.move(e.screenX - d.x, e.screenY - d.y);
+  d = { x: e.screenX, y: e.screenY };
+};
+window.onmouseup = e => {
+  if (!d) return;
+  d = null; api.save();
+  if (!moved) react();
+  if (!document.elementFromPoint(e.clientX, e.clientY)?.classList.contains("hit")) api.hover(false);
+};
+
+// ---- proactive: fixed templates only, no model, no tools ----
+const TEST = false;                                   // true = fast timers for testing
+const MIN_GAP_MS = TEST ? 10000 : 20 * 60 * 1000;     // at most one nudge per 20 minutes
+const WORK_MIN = TEST ? 2 : 90;
+const LS = {
+  get: (k, f) => { try { return JSON.parse(localStorage.getItem(k)) ?? f; } catch { return f; } },
+  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+let activeMin = 0, hideTimer, memGreeted = "";
+const greeted = () => TEST ? memGreeted : LS.get("greeted", "");
+const setGreeted = d => TEST ? (memGreeted = d) : LS.set("greeted", d);
+
+function say(text, poke = true) {
+  bubble.style.display = "block"; bubble.textContent = text;
+  clearTimeout(hideTimer); hideTimer = setTimeout(() => bubble.style.display = "none", 12000);
+  wake(); if (poke) react();
+}
+function nudge(text) {                    // quiet mode and the rate limit apply here
+  if (LS.get("quiet", false) || Date.now() - LS.get("lastNudge", 0) < MIN_GAP_MS) return false;
+  LS.set("lastNudge", Date.now()); say(text); return true;
+}
+function checkGreeting() {
+  const now = new Date(), h = now.getHours(), today = now.toDateString();
+  if ((TEST || (h >= 5 && h < 12)) && greeted() !== today && nudge("Good morning! ☀️ Ready when you are.")) setGreeted(today);
+}
+async function checkReminders() {
+  try {
+    const r = await fetch("http://localhost:8000/reminders/due", { headers: { "X-Token": await api.token() } });
+    if (!r.ok) return;
+    const due = (await r.json()).due;
+    if (due.length) say("⏰ " + due.join(" · "));
+  } catch {}
+}
+setInterval(checkReminders, 5000);   // reminders now show within about 5 s
+setInterval(async () => {                 // once a minute
+  const idle = await api.idle();
+  if (idle < 120) activeMin++; else if (idle > 300) activeMin = 0;
+  if (activeMin >= WORK_MIN && nudge(`You've been working for ${WORK_MIN} minutes. Stretch break? 🙂`)) activeMin = 0;
+  checkGreeting(); checkReminders();
+}, 60000);
+setTimeout(() => { checkGreeting(); checkReminders(); }, 3000);   // also on startup (catches missed reminders)
+
+const quietBtn = document.getElementById("quiet");
+const showQuiet = () => quietBtn.textContent = LS.get("quiet", false) ? "🔕" : "🔔";
+quietBtn.onclick = () => { LS.set("quiet", !LS.get("quiet", false)); showQuiet(); };
+showQuiet();
+
+// ---- talking ----
+api.onTalk(() => { wake(); box.style.display = "block"; box.focus(); });
+box.onkeydown = async e => {
+  if (e.key === "Escape") { box.style.display = "none"; return; }
+  if (e.key !== "Enter" || !box.value.trim()) return;
+  const text = box.value; box.value = ""; box.style.display = "none";
+  bubble.style.display = "block"; bubble.textContent = "…"; set("think");
+  try {
+    const r = await fetch("http://localhost:8000/chat", { method: "POST",
+      headers: { "Content-Type": "application/json", "X-Token": await api.token() },
+      body: JSON.stringify({ text }) });
+    bubble.textContent = r.ok ? (await r.json()).reply : "I can't reach my brain (error " + r.status + ").";
+  } catch { bubble.textContent = "I can't reach my brain. Is the server running?"; }
+  set("idle"); wake();
+};
+
+// ---- kill button ----
+const show = on => { kill.textContent = on ? "▶ resume" : "⛔ stop"; kill.style.background = on ? "#fbb" : "#fff"; };
+api.stopState().then(show);
+kill.onclick = () => api.stopToggle().then(show);
+api.onStop(show);
+</script></body></html>

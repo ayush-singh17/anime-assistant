@@ -1,3 +1,6 @@
+<!-- uv run uvicorn agent.server:app --port 8000 -->
+<!-- cd companion, npm start -->
+<!-- uv run python -m mlx_vlm.server --model mlx-community/gemma-4-12B-it-4bit --port 8080 -->
 <!-- for gemma 3b model -->
 
 | Measurement | Reading |

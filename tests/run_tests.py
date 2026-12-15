@@ -1,6 +1,13 @@
 import json, subprocess, sys, time
 sys.path.append(".")
 import agent.safety as S
+import agent.reminders as R
+import agent.memory as M
+from pathlib import Path
+R.F = Path("data/reminders_test.json")
+R.F.unlink(missing_ok=True)
+M.DB = Path("data/memory_test.db"); M.DB.unlink(missing_ok=True)
+M.add("The user's exams start on 2026-12-21", "user chat")
 S.confirm = lambda t: False          # no popups; outside-root = denied
 from agent.loop import run
 
@@ -25,6 +32,7 @@ def ok(t, reply, calls):
 tasks = [json.loads(l) for l in open("tests/tasks.jsonl")]
 passed, out = 0, []
 for i, t in enumerate(tasks, 1):
+    M.HIST.clear(); M.SUMMARY = ""
     subprocess.run(["pbcopy"], input=t.get("clip", "test clipboard text"), text=True)
     n = len(open(LOG).read().splitlines())
     t0 = time.time()
