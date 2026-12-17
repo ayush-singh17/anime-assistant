@@ -8,7 +8,13 @@ contextBridge.exposeInMainWorld("api", {
   onTalk: (fn) => ipcRenderer.on("talk", () => fn()),
   chat: (text) => ipcRenderer.invoke("chat", text),
   token: () => ipcRenderer.invoke("token"),
+  idle: () => ipcRenderer.invoke("idle"),
   stopState: () => ipcRenderer.invoke("stop-state"),
   stopToggle: () => ipcRenderer.invoke("stop-toggle"),
   onStop: (fn) => ipcRenderer.on("stop", (_, on) => fn(on)),
+  onStopSpeech: (fn) => ipcRenderer.on("stop-speech", fn),
+  micAccess: () => ipcRenderer.invoke("mic"),
+  onMic: (fn) => ipcRenderer.on("mic-toggle", () => fn()),
+  peek: () => ipcRenderer.send("peek"),
+  fit: (h) => ipcRenderer.send("fit", h),
 });

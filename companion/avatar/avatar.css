@@ -1,0 +1,25 @@
+#avatar-anchor {
+  position: absolute;
+  right: 10px;
+  bottom: 38px;
+  width: 150px;
+  height: 200px;
+}
+#char {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  transform-origin: center bottom;
+  animation: avatar-breathe 3.5s ease-in-out infinite;
+  user-select: none;
+  transition: filter .6s;
+}
+#char.asleep { filter: brightness(.72) saturate(.65); }
+@keyframes avatar-breathe {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-4px) scaleY(1.005); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #char { animation: none; }
+}
