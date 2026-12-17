@@ -109,6 +109,7 @@ app.whenReady().then(() => {
   ipcMain.handle("stop-toggle", () => toggleStop());
   globalShortcut.register("CommandOrControl+Shift+K", () => win.webContents.send("stop", toggleStop()));
   globalShortcut.register("Control+Alt+S", () => win.webContents.send("stop-speech"));
+  globalShortcut.register("Control+Alt+Q", () => app.quit());
 });
 
 app.on("window-all-closed", () => app.quit());

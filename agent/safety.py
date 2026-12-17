@@ -12,9 +12,9 @@ SCREEN_INTENT = re.compile(r"\b(screen|(what|which)\b[\w\s']{0,30}?\b(am i|i am|
 LEVEL = {"read_clipboard": "auto", "open_app": "auto", "list_files": "auto",
          "read_text_file": "auto", "run_shell": "auto", "write_file": "ask",
          "set_reminder": "auto", "list_reminders": "auto", "clear_reminders": "ask",
-         "read_pdf": "auto", "read_docx": "auto", "look_at_image": "auto", "look_at_screen": "auto", "find_in_pdf": "auto", "summarize_pdf": "auto", "fetch_page": "auto", "youtube_transcript": "auto",
+         "read_pdf": "auto", "read_docx": "auto", "look_at_image": "auto", "look_at_screen": "auto", "find_in_pdf": "auto", "summarize_pdf": "auto", "fetch_page": "auto", "youtube_transcript": "auto", "search_wikipedia": "auto", "search_news": "auto",
          "remember": "auto", "forget": "auto", "list_memories": "auto", "search_memories": "auto", "undo_memory_change": "auto"}      # anything not listed = denied
-UNTRUSTED = {"read_clipboard", "read_text_file", "read_pdf", "read_docx", "look_at_image", "look_at_screen", "find_in_pdf", "summarize_pdf", "fetch_page", "youtube_transcript"}
+UNTRUSTED = {"read_clipboard", "read_text_file", "read_pdf", "read_docx", "look_at_image", "look_at_screen", "find_in_pdf", "summarize_pdf", "fetch_page", "youtube_transcript", "search_wikipedia", "search_news"}
 state = {"tainted": False, "denied": [], "run_id": "", "user": "", "deadline": 0}
 
 # ---------- redaction (secrets never reach the model, log, files or replies) ----------
@@ -99,9 +99,14 @@ def check(name, args):
     screen_unasked = name == "look_at_screen" and not SCREEN_INTENT.search(state["user"])
     typed = [u.rstrip(".,?!)") for u in re.findall(r"https://\S+", state["user"])]
     news = ["https://feeds.bbci.co.uk/news/rss.xml", "https://feeds.bbci.co.uk/news/technology/rss.xml"]
+    if name == "youtube_transcript":
+        from tools.web import video_id
+        args["url"] = next((t for t in typed if video_id(t) and video_id(t) == video_id(args.get("url", ""))), "")
     url_unasked = name in ("fetch_page", "youtube_transcript") and args.get("url") not in typed + news
     if name == "youtube_transcript" and not args.get("url"):
         url_unasked = not re.search(r"\b(video|youtube)\b", state["user"], re.I)
+    if name == "fetch_page" and url_unasked:
+        return False, "you didn't give me that link", "blocked", "policy"
     if name.startswith("mcp_git_"):
         repo = resolve(args.get("repo_path", ""))
         if not path_ok(repo) or repo.is_relative_to(Path.home() / "Downloads"):
