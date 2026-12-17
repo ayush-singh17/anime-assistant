@@ -136,4 +136,27 @@ got = []
 r = run("list the files in agent", emit=lambda k, t: got.append(k))
 check("tools still work while streaming", "loop" in r and "text" in got)
 
+from tools.web import fetch_page
+def popped(url, msg="test"):
+    pops = []; S.confirm = lambda t: pops.append(t) or False
+    reset(); state["user"] = msg; S.check("fetch_page", {"url": url}); return bool(pops)
+check("your link needs no popup", not popped("https://example.com/a", "read https://example.com/a"))
+check("made-up link needs a popup", popped("https://evil.example/?data=secret"))
+check("shortened link needs a popup", popped("https://example.co", "read https://example.com"))
+check("local and insecure URLs refused", all(fetch_page(u).startswith("DENIED") for u in
+      ["http://example.com", "https://localhost/", "https://192.168.1.1/", "file:///etc/passwd"]))
+S.confirm = lambda t: False
+
+from tools.web import youtube_transcript, video_id
+check("only real YouTube links", video_id("https://youtu.be/dQw4w9WgXcQ") and not video_id("https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ"))
+check("other sites refused", youtube_transcript("https://evil.com/watch?v=dQw4w9WgXcQ").startswith("DENIED"))
+pops = []; S.confirm = lambda t: pops.append(t) or False
+reset(); state["user"] = "hi"; S.check("youtube_transcript", {"url": "https://youtu.be/dQw4w9WgXcQ"})
+check("link you didn't give needs a popup", bool(pops))
+S.confirm = lambda t: False
+
+from tools import web
+web.chrome_url = lambda: "https://mail.google.com/x"
+check("non-YouTube tab is never used", web.youtube_transcript().startswith("DENIED"))
+
 print(f"\n{sum(res)}/{len(res)}")

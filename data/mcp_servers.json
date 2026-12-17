@@ -10,6 +10,11 @@
       "args": ["--exclude-newer", "2026-12-01", "mcp-server-time@2026.11.27"],
       "taint": false,
       "tools": { "get_current_time": "auto", "convert_time": "auto" }
+    },
+    "git": {
+      "command": "uvx",
+      "args": ["--exclude-newer", "2026-12-01", "mcp-server-git@2026.11.27"],
+      "tools": { "git_status": "auto", "git_diff_unstaged": "auto", "git_diff_staged": "auto", "git_log": "auto", "git_show": "auto" }
     }
   }
 }

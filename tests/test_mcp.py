@@ -19,4 +19,8 @@ check("server refuses paths outside the project", "DENIED" in _call("demo", "lis
 check("descriptions are shortened and labelled", all(len(t.description) < 220 and "MCP tool" in t.description for t in tools.values()))
 reset(); out = tools["mcp_time_get_current_time"].invoke({"timezone": "Asia/Tokyo"})
 check("time server works and does not taint", "Tokyo" in out and state["tainted"] is False)
+from pathlib import Path
+reset(); check("git has no write tools", "mcp_git_git_log" in tools and not any(x in n for n in tools for x in ("commit", "reset", "checkout", "git_add")))
+reset(); check("git blocked in Downloads", not S.check("mcp_git_git_log", {"repo_path": str(Path.home() / "Downloads")})[0])
+
 print(f"\n{sum(res)}/{len(res)}")
