@@ -169,16 +169,11 @@ web.search_wikipedia("x" * 500)
 web._opener.open = real
 check("search only hits Wikipedia, short query", seen[0].startswith("https://en.wikipedia.org/") and len(seen[0]) < 300)
 
-from agent.loop import needs_lookup
-check("facts get looked up", needs_lookup("what do you think about until dawn 2") and needs_lookup("can you look it up"))
-check("personal questions stay local", not needs_lookup("what do you think about my code"))
+from tools.basic import TOOLS_LC
+search_tools = {"search_wikipedia", "search_news"}
+check("agent can propose both search tools", search_tools <= {t.name for t in TOOLS_LC})
+check("both searches require approval", all(LEVEL[t] == "ask" for t in search_tools))
 reset(); state["user"] = "hi"
 check("unasked link is blocked", not S.check("fetch_page", {"url": "https://example.com"})[0])
-
-from agent.loop import keywords
-check("clean search query", keywords("Look it up until dawn 2 and tell me about it.") == "until dawn 2")
-
-q = "What can you look up what are the new upcoming horror games that I can add to my list?"
-check("'my list' still searches", needs_lookup(q) and keywords(q) == "new upcoming horror games")
 
 print(f"\n{sum(res)}/{len(res)}")

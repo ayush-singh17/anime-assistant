@@ -2,6 +2,12 @@ import html, json, re, ipaddress, socket, subprocess, urllib.request, urllib.err
 import xml.etree.ElementTree as ET
 from urllib.parse import urljoin, urlparse, parse_qs, urlencode
 
+SEARCH_PROVIDERS = {
+    "search_news": ("Google News", "https://news.google.com/rss/search"),
+    "search_wikipedia": ("Wikipedia", "https://en.wikipedia.org/w/api.php"),
+}
+QUERY_LIMIT = 100
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a): return None
 
@@ -77,9 +83,9 @@ def youtube_transcript(url: str = "", at: str = "") -> str:
 
 def search_wikipedia(query: str) -> str:
     """Look up or verify facts. Use this instead of guessing web links. Search once, then answer."""
-    q = urlencode({"action": "query", "generator": "search", "gsrsearch": query[:100], "gsrlimit": 3,
+    q = urlencode({"action": "query", "generator": "search", "gsrsearch": query[:QUERY_LIMIT], "gsrlimit": 3,
                    "prop": "extracts", "exintro": 1, "explaintext": 1, "format": "json"})
-    req = urllib.request.Request("https://en.wikipedia.org/w/api.php?" + q, headers={"User-Agent": "assistant/1.0"})
+    req = urllib.request.Request(SEARCH_PROVIDERS["search_wikipedia"][1] + "?" + q, headers={"User-Agent": "assistant/1.0"})
     try:
         with _opener.open(req, timeout=10) as r:
             pages = json.load(r).get("query", {}).get("pages", {})
@@ -90,7 +96,7 @@ def search_wikipedia(query: str) -> str:
 
 def search_news(query: str) -> str:
     """Search recent headlines for anything new, upcoming or uncertain."""
-    url = "https://news.google.com/rss/search?" + urlencode({"q": query[:100], "hl": "en-IN", "gl": "IN", "ceid": "IN:en"})
+    url = SEARCH_PROVIDERS["search_news"][1] + "?" + urlencode({"q": query[:QUERY_LIMIT], "hl": "en-IN", "gl": "IN", "ceid": "IN:en"})
     try:
         with _opener.open(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as r:
             root = ET.fromstring(r.read(1_000_000))

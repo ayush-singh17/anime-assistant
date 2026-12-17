@@ -1,5 +1,7 @@
 import functools, json, re, subprocess, time
 from pathlib import Path
+from urllib.parse import urlsplit
+from tools.web import QUERY_LIMIT, SEARCH_PROVIDERS
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKSPACE = ROOT / "workspace"
@@ -12,7 +14,7 @@ SCREEN_INTENT = re.compile(r"\b(screen|(what|which)\b[\w\s']{0,30}?\b(am i|i am|
 LEVEL = {"read_clipboard": "auto", "open_app": "auto", "list_files": "auto",
          "read_text_file": "auto", "run_shell": "auto", "write_file": "ask",
          "set_reminder": "auto", "list_reminders": "auto", "clear_reminders": "ask",
-         "read_pdf": "auto", "read_docx": "auto", "look_at_image": "auto", "look_at_screen": "auto", "find_in_pdf": "auto", "summarize_pdf": "auto", "fetch_page": "auto", "youtube_transcript": "auto", "search_wikipedia": "auto", "search_news": "auto",
+         "read_pdf": "auto", "read_docx": "auto", "look_at_image": "auto", "look_at_screen": "auto", "find_in_pdf": "auto", "summarize_pdf": "auto", "fetch_page": "auto", "youtube_transcript": "auto", "search_wikipedia": "ask", "search_news": "ask",
          "remember": "auto", "forget": "auto", "list_memories": "auto", "search_memories": "auto", "undo_memory_change": "auto"}      # anything not listed = denied
 UNTRUSTED = {"read_clipboard", "read_text_file", "read_pdf", "read_docx", "look_at_image", "look_at_screen", "find_in_pdf", "summarize_pdf", "fetch_page", "youtube_transcript", "search_wikipedia", "search_news"}
 state = {"tainted": False, "denied": [], "run_id": "", "user": "", "deadline": 0}
@@ -49,10 +51,17 @@ def audit(tool, args, decision, approver, result):
 def confirm(text):
     if state.get("emit"):
         state["emit"]("pose", "serious")
-    script = (f'display dialog {json.dumps(redact(text)[:300], ensure_ascii=False)} '
-              'buttons {"Deny","Allow"} default button "Deny" giving up after 30')
-    out = subprocess.run(["osascript", "-e", script], capture_output=True, text=True).stdout
-    return "button returned:Allow" in out and "gave up:true" not in out
+    script = '''on run argv
+        set answer to display dialog (item 1 of argv) buttons {"Deny", "Allow"} default button "Deny" giving up after 30
+        if gave up of answer then return "deny"
+        return button returned of answer
+    end run'''
+    try:
+        result = subprocess.run(["osascript", "-e", script, redact(text)[:300]],
+                                capture_output=True, text=True, timeout=35)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and result.stdout.strip() == "Allow"
 
 HOME_DIRS = {"desktop": "Desktop", "documents": "Documents", "downloads": "Downloads"}
 
@@ -94,10 +103,7 @@ def check(name, args):
     level = LEVEL.get(name, "deny")
     if level == "deny":
         return False, "tool not permitted", "blocked", "policy"
-    # Search queries leave the device and may contain text from a previous tool result.
-    tainted = state["tainted"] and (
-        name in {"search_news", "search_wikipedia"} or name not in UNTRUSTED | {"list_files", "list_reminders"}
-    )
+    tainted = state["tainted"] and name not in UNTRUSTED and name not in {"list_files", "list_reminders"}
     unrequested = name == "remember" and not REMEMBER_INTENT.search(state["user"])
     screen_unasked = name == "look_at_screen" and not SCREEN_INTENT.search(state["user"])
     typed = [u.rstrip(".,?!)") for u in re.findall(r"https://\S+", state["user"])]
@@ -121,8 +127,24 @@ def check(name, args):
                 else "You didn't ask me to remember anything.\n" if unrequested
                 else "She wants to look at your screen.\n" if screen_unasked
                 else "You didn't give me this link.\n" if url_unasked else "")
-        if not confirm(f"{warn}Allow {name}?\n{args}"):
+        if name in SEARCH_PROVIDERS:
+            provider, endpoint = SEARCH_PROVIDERS[name]
+            query = " ".join(args["query"].split())
+            if not query or not query.isprintable():
+                return False, "search needs a visible query", "blocked", "policy"
+            # Approve the exact single-line string the provider will receive.
+            args["query"] = query[:QUERY_LIMIT]
+            if redact(query) != query or redact(args["query"]) != args["query"]:
+                return False, "search query contains sensitive text", "blocked", "policy"
+            prompt = f"Search {provider} ({urlsplit(endpoint).hostname})?\n\nQuery: {args['query']}"
+            if state["tainted"]:
+                prompt = "Requested after reading untrusted content.\n\n" + prompt
+        else:
+            prompt = f"{warn}Allow {name}?\n{args}"
+        if not confirm(prompt):
             return False, "user said no", "denied", "user"
+        if name in SEARCH_PROVIDERS and (STOP.exists() or time.time() > state["deadline"]):
+            return False, "search stopped while waiting for approval", "blocked", "policy"
     if name in UNTRUSTED:
         state["tainted"] = True
     return True, "", ("approved" if asked else "auto"), ("user" if asked else "policy")
