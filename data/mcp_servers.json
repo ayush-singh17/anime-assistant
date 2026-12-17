@@ -1,0 +1,15 @@
+{
+  "servers": {
+    "demo": {
+      "command": "uv",
+      "args": ["run", "python", "mcp_servers/demo_server.py"],
+      "tools": { "word_count": "auto" }
+    },
+    "time": {
+      "command": "uvx",
+      "args": ["--exclude-newer", "2026-12-01", "mcp-server-time@2026.11.27"],
+      "taint": false,
+      "tools": { "get_current_time": "auto", "convert_time": "auto" }
+    }
+  }
+}

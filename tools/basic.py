@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from langchain_core.tools import tool
 from agent import reminders, memory
 from agent.safety import ROOT, WORKSPACE, resolve, path_ok, guarded, redact, state
-from tools.files import read_pdf, read_docx, look_at_image, find_in_pdf, summarize_pdf
+from tools.files import read_pdf, read_docx, look_at_image, look_at_screen, find_in_pdf, summarize_pdf
 
 ALLOWED_APPS = {"Safari", "Notes", "Calendar", "Music"}
 SAFE_CMDS = {"ls", "pwd", "date", "whoami", "df", "echo"}
@@ -20,7 +20,7 @@ def open_app(name: str) -> str:
     return f"Opened {name}"
 
 def list_files(folder: str = ".") -> str:
-    """List files in a folder inside the project (default: the project folder)."""
+    """List files in any folder. 'Desktop', 'Documents' and 'Downloads' are the user's real folders; '.' is the project folder. Always call this when asked what's in a folder."""
     if not path_ok(folder):
         return "DENIED: outside project folder"
     return "\n".join(x.name for x in resolve(folder).iterdir())[:4000]
@@ -117,4 +117,4 @@ def undo_memory_change() -> str:
     """Undo the most recent memory change (a remembered fact, or a forgotten one)."""
     return memory.undo_last()
 
-TOOLS_LC = [tool(guarded(f)) for f in (read_clipboard, open_app, list_files, read_text_file, write_file, run_shell, set_reminder, list_reminders, clear_reminders, read_pdf, read_docx, look_at_image, find_in_pdf, summarize_pdf, remember, forget, list_memories, search_memories, undo_memory_change)]
+TOOLS_LC = [tool(guarded(f)) for f in (read_clipboard, open_app, list_files, read_text_file, write_file, run_shell, set_reminder, list_reminders, clear_reminders, read_pdf, read_docx, look_at_image, look_at_screen, find_in_pdf, summarize_pdf, remember, forget, list_memories, search_memories, undo_memory_change)]

@@ -5,16 +5,37 @@ build/
 dist/
 wheels/
 *.egg-info
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
 
 # Virtual environments
 .venv
+.venv*/
 
-# Node / Electron dependencies
+# Node / Electron dependencies & build outputs
 node_modules/
+companion/out/
+npm-debug.log*
 
-# Runtime logs, test outputs, and agent scratch workspace
-data/
+# Runtime logs, databases, test outputs, and agent scratch workspace
+data/*
+!data/mcp_servers.json
+inbox/
 workspace/
+*.db
+*.db-journal
+*.db-wal
+*.log
+*.wav
 
-# macOS
+# Secrets & environment files
+.env
+.env.*
+*.pem
+*.key
+
+# Editors & macOS
 .DS_Store
+.vscode/
+.idea/

@@ -1,24 +1,14 @@
-const { app, BrowserWindow, globalShortcut, ipcMain, powerMonitor, screen } = require("electron");
+const { app, BrowserWindow, globalShortcut, ipcMain, powerMonitor, screen, session, systemPreferences } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
+const { execFile } = require("child_process");
 
 let win;
 const posFile = path.join(app.getPath("userData"), "pos.json");
 
 function initialPosition() {
-  try {
-    const { x, y } = JSON.parse(fs.readFileSync(posFile, "utf8"));
-    if (Number.isInteger(x) && Number.isInteger(y)) {
-      const visible = screen.getAllDisplays().some(({ workArea: a }) =>
-        x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height
-      );
-      if (visible) return { x, y };
-    }
-  } catch (error) {
-    if (error.code !== "ENOENT") console.warn("Could not read saved position:", error.message);
-  }
-  const area = screen.getPrimaryDisplay().workArea;
-  return { x: area.x + area.width - 340, y: area.y + 200 };
+  const b = screen.getPrimaryDisplay().bounds;   // full screen, including the Dock strip
+  return { x: b.x + b.width - 250, y: b.y + b.height - 375 };
 }
 
 app.whenReady().then(() => {
@@ -27,9 +17,9 @@ app.whenReady().then(() => {
   ipcMain.handle("idle", () => powerMonitor.getSystemIdleTime());
 
   win = new BrowserWindow({
-    width: 320, height: 420, ...initialPosition(),
+    width: 240, height: 375, ...initialPosition(),
     transparent: true, frame: false, hasShadow: false, resizable: false,
-    alwaysOnTop: true,
+    alwaysOnTop: true, enableLargerThanScreen: true,
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true }
   });
 
@@ -41,6 +31,31 @@ app.whenReady().then(() => {
   win.setAlwaysOnTop(true, "screen-saver");
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   setInteractive(false);
+
+  ipcMain.on("fit", (_, h) => {
+    const b = win.getBounds();
+    const height = Math.min(Math.max(Math.round(h), 375), 660);
+    if (height !== b.height)   // keep the bottom edge where it is
+      win.setBounds({ x: b.x, y: b.y + b.height - height, width: b.width, height });
+  });
+
+  let videoOn = false, shotOn = false, peekUntil = 0, hidden = false;
+  const VIDEO = /^\s*pid \d+\((?!caffeinate|Electron).*(NoDisplaySleepAssertion|PreventUserIdleDisplaySleep) named/m;
+  function update() {
+    const hide = shotOn || (videoOn && Date.now() > peekUntil);
+    if (hide && !hidden && win.isVisible()) { win.hide(); hidden = true; }
+    else if (!hide && hidden) { win.showInactive(); hidden = false; }
+  }
+  function peek() { peekUntil = Date.now() + 60000; update(); }
+  ipcMain.on("peek", peek);
+  setInterval(() => execFile("pmset", ["-g", "assertions"], (err, out) => {
+    if (!err) { videoOn = VIDEO.test(out); update(); }
+  }), 3000);
+
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) =>
+    cb(wc === win.webContents && perm === "media" && !!d.mediaTypes?.every(t => t === "audio")));
+  ipcMain.handle("mic", () => systemPreferences.askForMediaAccess("microphone"));
+  globalShortcut.register("Control+Alt+V", () => { peek(); win.webContents.send("mic-toggle"); });
 
   ipcMain.on("hover", (_, over) => setInteractive(over === true));
   ipcMain.on("move", (_, dx, dy) => {
@@ -78,6 +93,7 @@ app.whenReady().then(() => {
   win.loadFile(path.join(__dirname, "index.html"));
   const registered = globalShortcut.register("CommandOrControl+Shift+Space", () => {
     if (win.isDestroyed()) return;
+    peek();
     win.show();
     win.focus();
     win.webContents.send("talk");
@@ -92,6 +108,7 @@ app.whenReady().then(() => {
   ipcMain.handle("stop-state", () => fs.existsSync(STOP));
   ipcMain.handle("stop-toggle", () => toggleStop());
   globalShortcut.register("CommandOrControl+Shift+K", () => win.webContents.send("stop", toggleStop()));
+  globalShortcut.register("Control+Alt+S", () => win.webContents.send("stop-speech"));
 });
 
 app.on("window-all-closed", () => app.quit());

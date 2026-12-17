@@ -1,21 +1,58 @@
 <html><body style="margin:0;background:transparent;overflow:hidden;font-family:sans-serif">
+<link rel="stylesheet" href="avatar/avatar.css">
 <style>
-  #char { transform-origin: 50% 100%; transition: filter .6s; }
-  .idle { animation: breathe 4s ease-in-out infinite; }
-  .sleep { animation: breathe 9s ease-in-out infinite; filter: brightness(.6) saturate(.5); }
-  .bounce { animation: bounce .55s; }
-  .think { animation: wobble 2.6s ease-in-out infinite; }
-  @keyframes breathe { 0%,100% { transform: scale(1,1); } 50% { transform: scale(1.015,1.03); } }
-  @keyframes bounce { 0%,100% { transform: translateY(0); } 30% { transform: translateY(-14px); } 60% { transform: translateY(0); } 80% { transform: translateY(-5px); } }
-  @keyframes wobble { 0%,100% { transform: rotate(-0.6deg); } 50% { transform: rotate(0.6deg); } }
   #zzz { display: none; position: absolute; top: 40px; right: 30px; font-size: 24px; }
 </style>
+<style>
+  #bubble { position:absolute; left:8px; right:8px; bottom:215px; margin:0 !important;
+    max-height:360px !important; padding:10px 12px !important; font-size:13px; line-height:1.4;
+    background:rgba(28,23,27,.94) !important; color:#f3eef0 !important;
+    border:1px solid #7a5560; border-radius:14px !important; }
+  #quiet, #speaker, #kill { top:auto !important; right:auto !important; left:8px !important;
+    width:40px; height:32px; padding:0 !important; border-radius:10px !important; font-size:15px; }
+  #quiet, #speaker { background:#1c171b !important; opacity:.45; transition:opacity .2s; }
+  #quiet:hover, #speaker:hover { opacity:1; }
+  #quiet { bottom:90px; }  #speaker { bottom:52px; }  #kill { bottom:14px; }
+  #box { position:absolute; left:8px; right:8px; bottom:10px; width:auto !important; margin:0 !important;
+    z-index:10; padding:9px 12px; border-radius:12px; border:1px solid #7a5560; outline:none;
+    background:#1c171b; color:#f3eef0; }
+  #quiet, #speaker, #kill { bottom:4px !important; width:40px; height:30px; }
+  #quiet   { left:89px !important; }
+  #speaker { left:135px !important; }
+  #kill    { left:181px !important; }
+  #bubble  { bottom:250px; }
+  #box     { bottom:46px; }
+</style>
+<style>
+:root { color-scheme: light dark; --glass: rgba(255,255,255,.72); --ink: #1d1d1f; --edge: rgba(255,255,255,.9); --depth: rgba(0,0,0,.28); }
+@media (prefers-color-scheme: dark) {
+  :root { --glass: rgba(10,10,13,.93); --ink: #f5f5f7; --edge: rgba(255,255,255,.12); --depth: rgba(0,0,0,.75); } }
+#bubble, #box, #quiet, #speaker, #kill {
+  background: linear-gradient(160deg, var(--edge), transparent 45%), var(--glass) !important;
+  color: var(--ink) !important; border: 1px solid var(--edge) !important; }
+#bubble, #box { border-radius: 18px !important; box-shadow: inset 0 1px 0 var(--edge); }
+#quiet, #speaker, #kill { opacity: 1 !important; cursor: pointer; transition: transform .08s, box-shadow .08s;
+  box-shadow: 0 3px 0 var(--depth), inset 0 1px 0 var(--edge); }
+#quiet:active, #speaker:active, #kill:active { transform: translateY(3px); box-shadow: inset 0 2px 4px var(--depth); }
+#kill.on { background: #ff453a !important; }
+#quiet, #speaker, #kill { display:flex; align-items:center; justify-content:center; }
+#kill.on { color:#fff !important; }
+.chip { display:flex; align-items:center; gap:8px; margin-top:10px; padding-top:8px;
+  border-top:1px solid var(--edge); font-size:11px; opacity:.9; }
+.chip span { flex:1; }
+.undo { display:flex; align-items:center; gap:4px; padding:4px 10px; border-radius:99px; cursor:pointer;
+  border:1px solid var(--edge); background:var(--glass); color:var(--ink);
+  box-shadow:0 2px 0 var(--depth); font-size:11px; }
+.undo:active { transform:translateY(2px); box-shadow:none; }
+</style>
 <button id="quiet" class="hit" style="position:absolute;top:4px;left:4px;border:1px solid #888;border-radius:8px;padding:2px 8px;cursor:pointer;z-index:5;background:#fff"></button>
+<button id="speaker" class="hit" style="position:absolute;top:4px;left:44px;border:1px solid #888;border-radius:8px;padding:2px 8px;cursor:pointer;z-index:5;background:#fff"></button>
 <button id="kill" class="hit" style="position:absolute;top:4px;right:4px;border:1px solid #888;border-radius:8px;padding:2px 8px;cursor:pointer;z-index:5"></button>
 <div id="bubble" class="hit" style="display:none;background:#fff;color:#222;border-radius:12px;padding:8px;margin:8px;max-height:120px;overflow:auto"></div>
 <input id="box" class="hit" placeholder="talk to me…" style="display:none;width:90%;margin:0 5%">
 <div id="zzz">💤</div>
-<img id="char" class="hit idle" src="char.jpeg" style="width:100%">
+<div id="avatar-anchor"><img id="char" class="hit" draggable="false" src="avatar/eye_open.webp"></div>
+<script src="avatar/avatar.js"></script>
 <script>
 const char = document.getElementById("char"), box = document.getElementById("box"),
       bubble = document.getElementById("bubble"), zzz = document.getElementById("zzz"),
@@ -30,12 +67,20 @@ document.querySelectorAll(".hit").forEach(el => {
 });
 
 // ---- states ----
-function set(s) { state = s; char.className = "hit " + s; zzz.style.display = s === "sleep" ? "block" : "none"; }
+const avatar = createAvatar(char); let mood = "happy";
+function set(s) {
+  if (s === "sleep") {
+    if (draining) return wake();     // still talking, so stay awake
+    bubble.style.display = "none";
+  }
+  if (s === "sleep") avatar.sleep();
+  else if (state === "sleep") avatar.set("neutral");
+  state = s; char.classList.toggle("asleep", s === "sleep"); zzz.style.display = s === "sleep" ? "block" : "none";
+}
 function wake() { lastActive = Date.now(); if (state === "sleep") set("idle"); }
 function react() {
   if (state !== "idle" && state !== "sleep") return;
-  wake(); set("bounce");
-  setTimeout(() => { if (state === "bounce") set("idle"); }, 550);
+  wake(); avatar.react();
 }
 setInterval(() => { if (state === "idle" && Date.now() - lastActive > SLEEP_MS) set("sleep"); }, 3000);
 setInterval(() => {                       // look around now and then
@@ -55,7 +100,7 @@ window.onmousemove = e => {
 window.onmouseup = e => {
   if (!d) return;
   d = null; api.save();
-  if (!moved) react();
+  if (!moved) { stopSpeaking(); react(); }
   if (!document.elementFromPoint(e.clientX, e.clientY)?.classList.contains("hit")) api.hover(false);
 };
 
@@ -89,7 +134,7 @@ async function checkReminders() {
     const r = await fetch("http://localhost:8000/reminders/due", { headers: { "X-Token": await api.token() } });
     if (!r.ok) return;
     const due = (await r.json()).due;
-    if (due.length) say("⏰ " + due.join(" · "));
+    if (due.length) { api.peek(); say("⏰ " + due.join(" · ")); speak("Reminder: " + due.join(". ")); }
   } catch {}
 }
 setInterval(checkReminders, 5000);   // reminders now show within about 5 s
@@ -108,23 +153,196 @@ showQuiet();
 
 // ---- talking ----
 api.onTalk(() => { wake(); box.style.display = "block"; box.focus(); });
-box.onkeydown = async e => {
-  if (e.key === "Escape") { box.style.display = "none"; return; }
-  if (e.key !== "Enter" || !box.value.trim()) return;
-  const text = box.value; box.value = ""; box.style.display = "none";
-  bubble.style.display = "block"; bubble.textContent = "…"; set("think");
+const plain = t => t.replace(/\*\*/g, "").replace(/^\s*[*-]\s+/gm, "• ")
+                    .replace(/^#+\s*/gm, "").replace(/`/g, "");
+function offerUndo(raw) {
+  const [id, ...rest] = raw.split("|");
+  const chip = document.createElement("div"), label = document.createElement("span");
+  const b = document.createElement("button");
+  chip.className = "chip"; label.textContent = "Saved: " + rest.join("|");
+  b.className = "hit undo";
+  const icon = svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>');
+  b.innerHTML = icon + "Undo";
+  b.onclick = async () => {
+    b.animate([1, 1.15, .92, 1].map(s => ({ transform: `scale(${s})` })), 350);
+    const r = await fetch(`http://localhost:8000/memory/undo/${id}`,
+      { method: "POST", headers: { "X-Token": await api.token() } });
+    b.textContent = r.ok ? "Removed ✓" : "Failed"; b.disabled = true;
+  };
+  chip.append(label, b); bubble.append(chip);
+}
+async function send(text, heard = false) {
+  const you = heard ? `You: ${text}\n\n` : "";
+  clearTimeout(hideTimer); stopSpeaking();
+  const my = speakToken;
+  let shown = "";
+  let saved = "";
+  bubble.style.display = "block"; bubble.style.whiteSpace = "pre-wrap";
+  bubble.textContent = you + "…"; set("think"); mood = "happy"; avatar.set("observant");
   try {
-    const r = await fetch("http://localhost:8000/chat", { method: "POST",
+    const r = await fetch("http://localhost:8000/chat_stream", { method: "POST",
       headers: { "Content-Type": "application/json", "X-Token": await api.token() },
       body: JSON.stringify({ text }) });
-    bubble.textContent = r.ok ? (await r.json()).reply : "I can't reach my brain (error " + r.status + ").";
-  } catch { bubble.textContent = "I can't reach my brain. Is the server running?"; }
+    if (!r.ok) throw new Error(r.status);
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const lines = (buf + value).split("\n"); buf = lines.pop();
+      for (const line of lines) {
+        const m = JSON.parse(line);
+        if (m.kind === "saved") saved = m.text;
+        else if (m.kind === "pose") avatar.set(m.text);
+        else if (m.kind === "status") bubble.textContent = you + m.text;
+        else if (m.kind === "text") { shown += m.text; bubble.textContent = you + plain(shown); queueSpeech(m.text, my); }
+        else {
+          bubble.textContent = you + plain(m.text);
+          if (saved) offerUndo(saved);
+          if (m.text.startsWith("I wasn't allowed")) mood = "serious";
+          if (!shown || m.text.startsWith("I wasn't allowed")) queueSpeech(m.text, my);
+        }
+        bubble.scrollTop = bubble.scrollHeight;
+      }
+    }
+  } catch { bubble.textContent = you + "I can't reach my brain. Is the server running?"; }
   set("idle"); wake();
+  if (!draining) avatar.set("neutral");
+}
+box.onkeydown = e => {
+  if (e.key === "Escape") { box.style.display = "none"; return; }
+  if (e.key !== "Enter" || !box.value.trim()) return;
+  const text = box.value; box.value = ""; box.style.display = "none"; send(text);
 };
 
+// ---- voice in ----
+let rec = null, recTimer, starting = false;
+async function toWav(blob) {
+  const ctx = new AudioContext();
+  const buf = await ctx.decodeAudioData(await blob.arrayBuffer()); await ctx.close();
+  const off = new OfflineAudioContext(1, Math.ceil(Math.min(buf.duration, 30) * 16000), 16000);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  const s = (await off.startRendering()).getChannelData(0);
+  const v = new DataView(new ArrayBuffer(44 + s.length * 2));
+  const str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  const u32 = (o, n) => v.setUint32(o, n, true), u16 = (o, n) => v.setUint16(o, n, true);
+  str(0, "RIFF"); u32(4, 36 + s.length * 2); str(8, "WAVEfmt "); u32(16, 16); u16(20, 1); u16(22, 1);
+  u32(24, 16000); u32(28, 32000); u16(32, 2); u16(34, 16); str(36, "data"); u32(40, s.length * 2);
+  s.forEach((x, i) => v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 32767, true));
+  return v.buffer;
+}
+async function heardAudio(blob) {
+  try {
+    const r = await fetch("http://localhost:8000/transcribe", { method: "POST",
+      headers: { "Content-Type": "audio/wav", "X-Token": await api.token() }, body: await toWav(blob) });
+    if (!r.ok) throw new Error(r.status);
+    const { text } = await r.json();
+    if (text) send(text, true); else say("I didn't hear anything.", false);
+  } catch { say("I couldn't process that audio.", false); }
+}
+async function toggleMic() {
+  if (rec) return rec.stop();
+  if (starting) return;
+  starting = true;
+  try {
+    if (!(await api.micAccess())) return say("Mic is off. Enable it in System Settings > Privacy & Security > Microphone.");
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stopSpeaking();
+    const chunks = [];
+    rec = new MediaRecorder(stream);
+    rec.ondataavailable = e => chunks.push(e.data);
+    rec.onstop = () => {
+      clearTimeout(recTimer); rec = null;
+      stream.getTracks().forEach(t => t.stop());     // mic fully off
+      heardAudio(new Blob(chunks));
+    };
+    rec.start();
+    recTimer = setTimeout(() => rec?.stop(), 30000);
+    say("🎙 Listening… (same keys to stop)", false);
+  } catch { say("I couldn't open the mic."); }
+  finally { starting = false; }
+}
+api.onMic(toggleMic);
+
 // ---- kill button ----
-const show = on => { kill.textContent = on ? "▶ resume" : "⛔ stop"; kill.style.background = on ? "#fbb" : "#fff"; };
+const show = on => { kill.textContent = on ? "▶" : "⛔"; kill.classList.toggle("on", on); };
 api.stopState().then(show);
 kill.onclick = () => api.stopToggle().then(show);
 api.onStop(show);
+
+// ---- speech out ----
+let speakOn = LS.get("speak", true), speakToken = 0, currentAudio = null, currentRes = null;
+
+function toSentences(t) {
+  t = t.replace(/📝.*$/gm, "").replace(/```[\s\S]*?```/g, " code omitted. ").replace(/https?:\/\/\S+/g, "link")
+       .replace(/[*_`#>|]/g, "").replace(/\p{Extended_Pictographic}/gu, "").replace(/\s+/g, " ").trim();
+  return t.split(/(?<=[.!?])\s+/).filter(s => /\w/.test(s));
+}
+async function fetchWav(text) {
+  try {
+    const r = await fetch("http://localhost:8000/speak", { method: "POST",
+      headers: { "Content-Type": "application/json", "X-Token": await api.token() }, body: JSON.stringify({ text }) });
+    return r.ok ? URL.createObjectURL(await r.blob()) : null;
+  } catch { return null; }
+}
+let queue = [], next = null, draining = false;
+function stopSpeaking() {
+  speakToken++; queue = []; next = null;
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  if (currentRes) { currentRes(); currentRes = null; }
+}
+function queueSpeech(text, my = speakToken) {
+  if (!speakOn || rec || my !== speakToken) return;
+  queue.push(...toSentences(text)); drain();
+}
+function speak(text) { stopSpeaking(); queueSpeech(text); }
+async function drain() {
+  if (draining) return;
+  draining = true;
+  while (queue.length || next) {
+    const my = speakToken, cur = next || fetchWav(queue.shift()); next = null;
+    const url = await cur;
+    if (my !== speakToken || !url) continue;
+    if (queue.length) next = fetchWav(queue.shift());
+    await new Promise(res => {
+      currentRes = res; currentAudio = new Audio(url);
+      currentAudio.onplaying = () => avatar.set(mood, true);
+      currentAudio.onended = currentAudio.onerror = res;
+      currentAudio.play().catch(res);
+    });
+    avatar.set(state === "think" ? "observant" : "neutral");
+    URL.revokeObjectURL(url);
+  }
+  draining = false;
+}
+const speakerBtn = document.getElementById("speaker");
+const showSpeaker = () => speakerBtn.textContent = speakOn ? "🔊" : "🔇";
+speakerBtn.onclick = () => { speakOn = !speakOn; LS.set("speak", speakOn); if (!speakOn) stopSpeaking(); showSpeaker(); };
+showSpeaker();
+api.onStopSpeech(stopSpeaking);
+new ResizeObserver(() =>
+  api.fit(bubble.offsetHeight ? bubble.offsetHeight + 262 : 375)).observe(bubble);
+
+const svg = p => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const bell = '<path d="M10.3 21a2 2 0 0 0 3.4 0"/><path d="M3.3 15.3A1 1 0 0 0 4 17h16a1 1 0 0 0 .7-1.7C19.4 14 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.4 6-2.7 7.3"/>';
+const spk = '<path d="M11 5 6 9H2v6h4l5 4z"/>';
+const ICONS = { "🔔": bell, "🔕": bell + '<path d="m2 2 20 20"/>',
+  "🔊": spk + '<path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
+  "🔇": spk + '<path d="m23 9-6 6m0-6 6 6"/>',
+  "⛔": '<rect x="6" y="6" width="12" height="12" rx="2"/>', "▶": '<path d="M7 4l13 8-13 8z"/>' };
+
+for (const b of document.querySelectorAll("#quiet, #speaker, #kill")) {
+  const draw = () => {      // swaps any emoji for its icon
+    const key = Object.keys(ICONS).find(k => b.textContent.includes(k));
+    if (key) b.innerHTML = svg(ICONS[key]);
+  };
+  new MutationObserver(draw).observe(b, { childList: true }); draw();
+  b.addEventListener("click", () => {
+    b.animate([1, [1.25,.75], [.85,1.15], [1.08,.92], 1].map(s => ({ transform: `scale(${[s].flat()})` })),
+      { duration: 450, easing: "ease-out" });
+  });
+}
+zzz.innerHTML = svg('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>');
+Object.assign(zzz.style, { position: "absolute", left: "auto", top: "auto",
+  right: "28px", bottom: "212px", color: "#c9c2ff" });
 </script></body></html>

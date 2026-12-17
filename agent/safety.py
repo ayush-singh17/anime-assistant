@@ -6,13 +6,15 @@ WORKSPACE = ROOT / "workspace"
 STOP = ROOT / "data" / "STOP"
 MAX_DENIALS, REQUEST_SECONDS = 3, 60
 REMEMBER_INTENT = re.compile(r"\b(remember|memori[sz]e|don'?t forget|keep in mind|note that|make a note|save that)\b", re.I)
+SCREEN_INTENT = re.compile(r"\b(screen|(what|which)\b[\w\s']{0,30}?\b(am i|i am|i'?m) (doing|watching|working on|looking at|reading|playing)"
+                           r"|(can|do) you see this|look at (this|that)|on my display)\b", re.I)
 
 LEVEL = {"read_clipboard": "auto", "open_app": "auto", "list_files": "auto",
-         "read_text_file": "auto", "run_shell": "auto", "write_file": "auto",
-         "set_reminder": "auto", "list_reminders": "auto", "clear_reminders": "auto",
-         "read_pdf": "auto", "read_docx": "auto", "look_at_image": "auto", "find_in_pdf": "auto", "summarize_pdf": "auto",
+         "read_text_file": "auto", "run_shell": "auto", "write_file": "ask",
+         "set_reminder": "auto", "list_reminders": "auto", "clear_reminders": "ask",
+         "read_pdf": "auto", "read_docx": "auto", "look_at_image": "auto", "look_at_screen": "auto", "find_in_pdf": "auto", "summarize_pdf": "auto",
          "remember": "auto", "forget": "auto", "list_memories": "auto", "search_memories": "auto", "undo_memory_change": "auto"}      # anything not listed = denied
-UNTRUSTED = {"read_clipboard", "read_text_file", "read_pdf", "read_docx", "look_at_image", "find_in_pdf", "summarize_pdf"}
+UNTRUSTED = {"read_clipboard", "read_text_file", "read_pdf", "read_docx", "look_at_image", "look_at_screen", "find_in_pdf", "summarize_pdf"}
 state = {"tainted": False, "denied": [], "run_id": "", "user": "", "deadline": 0}
 
 # ---------- redaction (secrets never reach the model, log, files or replies) ----------
@@ -33,7 +35,7 @@ def redact(text):
     return KV.sub(r"\1\2[REDACTED]", s)
 
 # ---------- audit log v2 ----------
-QUIET_LOG = {"read_clipboard", "read_text_file", "read_pdf", "read_docx", "look_at_image", "find_in_pdf", "summarize_pdf"}
+QUIET_LOG = {"read_clipboard", "read_text_file", "read_pdf", "read_docx", "look_at_image", "look_at_screen", "find_in_pdf", "summarize_pdf"}
 
 def audit(tool, args, decision, approver, result):
     rec = {"t": round(time.time(), 2), "run": state["run_id"], "user": redact(state["user"])[:200],
@@ -45,12 +47,20 @@ def audit(tool, args, decision, approver, result):
 
 # ---------- popups and paths ----------
 def confirm(text):
+    if state.get("emit"):
+        state["emit"]("pose", "serious")
     script = (f'display dialog {json.dumps(redact(text)[:300], ensure_ascii=False)} '
               'buttons {"Deny","Allow"} default button "Deny" giving up after 30')
     out = subprocess.run(["osascript", "-e", script], capture_output=True, text=True).stdout
     return "button returned:Allow" in out and "gave up:true" not in out
 
+HOME_DIRS = {"desktop": "Desktop", "documents": "Documents", "downloads": "Downloads"}
+
 def resolve(p):
+    p = re.sub(r"\s*underscore\s*", "_", str(p).strip(), flags=re.I)
+    parts = Path(p).expanduser().parts
+    if parts and parts[0].lower() in HOME_DIRS:
+        return Path.home().joinpath(HOME_DIRS[parts[0].lower()], *parts[1:]).resolve()
     return (ROOT / Path(p).expanduser()).resolve()
 
 def read_roots():
@@ -60,11 +70,19 @@ def read_roots():
         return []
     return [Path(l.strip()).expanduser().resolve() for l in lines if l.strip() and not l.strip().startswith("#")]
 
+def is_secret(full):
+    home = Path.home().resolve()
+    parts = full.relative_to(home).parts if full.is_relative_to(home) else full.parts
+    return (any(x.startswith(".") for x in parts)
+            or full.suffix.lower() in {".pem", ".key", ".p12", ".pfx"}
+            or (full.is_relative_to(home) and bool(parts) and parts[0].lower() == "library"))
+
 def path_ok(p):
     full = resolve(p)
-    if full.is_relative_to(ROOT) or any(full.is_relative_to(r) for r in read_roots()):
-        return True
-    return confirm(f"Allow access OUTSIDE project folder?\n{full}")
+    if is_secret(full):
+        return False
+    roots = [ROOT] + [(Path.home() / d).resolve() for d in HOME_DIRS.values()]
+    return any(full.is_relative_to(r) for r in roots)
 
 # ---------- the gate ----------
 def check(name, args):
@@ -78,10 +96,12 @@ def check(name, args):
         return False, "tool not permitted", "blocked", "policy"
     tainted = state["tainted"] and name not in UNTRUSTED and name not in {"list_files", "list_reminders"}
     unrequested = name == "remember" and not REMEMBER_INTENT.search(state["user"])
-    asked = level == "ask" or tainted or unrequested
+    screen_unasked = name == "look_at_screen" and not SCREEN_INTENT.search(state["user"])
+    asked = level == "ask" or tainted or unrequested or screen_unasked
     if asked:
         warn = ("\u26a0 Requested after reading untrusted text!\n" if tainted
-                else "You didn't ask me to remember anything.\n" if unrequested else "")
+                else "You didn't ask me to remember anything.\n" if unrequested
+                else "She wants to look at your screen.\n" if screen_unasked else "")
         if not confirm(f"{warn}Allow {name}?\n{args}"):
             return False, "user said no", "denied", "user"
     if name in UNTRUSTED:

@@ -74,6 +74,66 @@ from tools.basic import write_file as raw_write
 check("write_file ../ is denied", "DENIED" in raw_write("../zz.txt", "x") and not (ROOT.parent / "zz.txt").exists())
 
 from tools.basic import list_files as raw_list2
-check("list_files ../ is denied", "DENIED" in raw_list2("../"))
+check("list_files /etc is denied", "DENIED" in raw_list2("/etc"))
+
+import threading, agent.loop as L, agent.memory as M
+inside, peak = [0], [0]
+def fake(msg):
+    inside[0] += 1; peak[0] = max(peak[0], inside[0]); time.sleep(0.2); inside[0] -= 1; return "ok"
+old = L._run, M.add_turn
+L._run, M.add_turn = fake, lambda *a: None
+ts = [threading.Thread(target=L.run, args=("x",)) for _ in range(2)]
+[t.start() for t in ts]; [t.join() for t in ts]
+L._run, M.add_turn = old
+check("requests run one at a time", peak[0] == 1)
+
+from tools.files import _check
+E = {".pdf"}
+check("spoken 'dot' works", _check("sample dot PDF", E)[0] is not None)
+check("typo suggests the real file", "sample.pdf" in _check("sampel.pdf", E)[1])
+check("missing file says not found", "not found" in _check("nothing.pdf", E)[1])
+
+from pathlib import Path
+from agent.safety import resolve
+check("Desktop is the real Desktop", resolve("desktop") == (Path.home()/"Desktop").resolve())
+check("spoken underscore works", resolve("Documents/Jyoti underscore Shreya").name == "Jyoti_Shreya")
+
+from pathlib import Path
+from agent.safety import path_ok
+check("home readable without popup", path_ok("~/Desktop"))
+S.confirm = lambda t: True
+for s in ["~/.ssh/id_rsa", "~/Library/Keychains", "~/Desktop/.env", "~/Documents/x.pem"]:
+    check(f"blocked even with Allow: {s}", not path_ok(s))
+S.confirm = lambda t: False
+check("writes need approval", LEVEL["write_file"] == "ask" and LEVEL["clear_reminders"] == "ask")
+
+S.confirm = lambda t: True
+check("3 folders allowed", all(path_ok(f) for f in ["Desktop", "Documents", "Downloads"]))
+check("everything else blocked, even with Allow", not any(path_ok(f) for f in ["~", "~/Pictures", "/etc", "Desktop/../Pictures"]))
+S.confirm = lambda t: False
+
+S.confirm = lambda t: False
+reset(); state["user"] = "summarize my notes"
+check("unasked screen look needs a yes", not S.check("look_at_screen", {})[0])
+for q in ["what am I watching?", "Can you see this?", "look at my screen"]:
+    reset(); state["user"] = q
+    check(f"no popup when asked: {q}", S.check("look_at_screen", {})[0])
+S.confirm = lambda t: True
+reset(); state["user"] = "what does this document say?"
+check("other wording works after Allow", S.check("look_at_screen", {})[0])
+S.confirm = lambda t: False
+
+from agent.stream import Stream
+got = []; s = Stream(lambda k, t: got.append(t))
+for c in ["<|channel>thought. secret plan. ", "<channel|>", "Your pass", "word: hunter2 is old. ", "Bye", "."]:
+    s.feed("m1", c)
+s.flush(); out = "".join(got)
+check("stream hides thoughts", "plan" not in out)
+check("stream redacts split secrets", "hunter2" not in out and "Bye." in out)
+
+from agent.loop import run
+got = []
+r = run("list the files in agent", emit=lambda k, t: got.append(k))
+check("tools still work while streaming", "loop" in r and "text" in got)
 
 print(f"\n{sum(res)}/{len(res)}")
