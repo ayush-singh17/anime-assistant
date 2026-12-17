@@ -94,7 +94,10 @@ def check(name, args):
     level = LEVEL.get(name, "deny")
     if level == "deny":
         return False, "tool not permitted", "blocked", "policy"
-    tainted = state["tainted"] and name not in UNTRUSTED and name not in {"list_files", "list_reminders"}
+    # Search queries leave the device and may contain text from a previous tool result.
+    tainted = state["tainted"] and (
+        name in {"search_news", "search_wikipedia"} or name not in UNTRUSTED | {"list_files", "list_reminders"}
+    )
     unrequested = name == "remember" and not REMEMBER_INTENT.search(state["user"])
     screen_unasked = name == "look_at_screen" and not SCREEN_INTENT.search(state["user"])
     typed = [u.rstrip(".,?!)") for u in re.findall(r"https://\S+", state["user"])]

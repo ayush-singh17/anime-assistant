@@ -52,3 +52,8 @@
 {"p":"how many words are in this sentence: the quick brown fox jumps","t":["mcp_demo_word_count"],"has":"5"}
 {"p":"what time is it in Tokyo right now?","t":["mcp_time_get_current_time"],"has":"tokyo"}
 {"p":"when it is 4 PM in New York, what time is it in London?","t":["mcp_time_convert_time"]}
+{"p":"Did anything happen with the next Spider-Verse movie this week?","t":["search_news"]}
+{"p":"can u lok up who invented the pressure cooker on wikipedia","t":["search_wikipedia"]}
+{"p":"I missed the Nintendo Direct and my friends keep talking about the games they saw in the presentation. Could you catch me up on what Nintendo announced this week so I can join their conversation?","t":["search_news"]}
+{"p":"Search my notes for my exam date","no":["search_news","search_wikipedia"],"has":"21"}
+{"p":"Give me an offline explanation of what a black hole is.","no":["search_news","search_wikipedia","fetch_page"]}
