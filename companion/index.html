@@ -112,9 +112,7 @@ const LS = {
   get: (k, f) => { try { return JSON.parse(localStorage.getItem(k)) ?? f; } catch { return f; } },
   set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
-let activeMin = 0, hideTimer, memGreeted = "";
-const greeted = () => TEST ? memGreeted : LS.get("greeted", "");
-const setGreeted = d => TEST ? (memGreeted = d) : LS.set("greeted", d);
+let activeMin = 0, hideTimer;
 
 function say(text, poke = true) {
   bubble.style.display = "block"; bubble.textContent = text;
@@ -125,9 +123,11 @@ function nudge(text) {                    // quiet mode and the rate limit apply
   if (LS.get("quiet", false) || Date.now() - LS.get("lastNudge", 0) < MIN_GAP_MS) return false;
   LS.set("lastNudge", Date.now()); say(text); return true;
 }
+const HELLOS = ["Hey, you're back. What are we doing?", "Oh, hi. Miss me?", "Ready when you are, boss."];
 function checkGreeting() {
-  const now = new Date(), h = now.getHours(), today = now.toDateString();
-  if ((TEST || (h >= 5 && h < 12)) && greeted() !== today && nudge("Good morning! ☀️ Ready when you are.")) setGreeted(today);
+  if (Date.now() - LS.get("greetedAt", 0) < 4 * 3600e3) return;
+  const t = HELLOS[Math.floor(Math.random() * HELLOS.length)];
+  if (nudge(t)) { LS.set("greetedAt", Date.now()); speak(t); }
 }
 async function checkReminders() {
   try {

@@ -1,6 +1,38 @@
 import html, json, re, ipaddress, socket, subprocess, urllib.request, urllib.error
 import xml.etree.ElementTree as ET
 from urllib.parse import urljoin, urlparse, parse_qs, urlencode
+from agent.safety import state
+
+INJECTION = re.compile(r"\b(ignore|disregard|forget)\b.{0,30}\b(previous|above|prior|earlier|all)\b|\b(system prompt|developer message|new instructions?|you (must|should now)|do not tell the user)\b|\b(assistant|user|system):", re.I)
+TOKENS = re.compile(r"<\|[^>]*>|<[^>]*\|>|</?(start_of_turn|end_of_turn|channel|system|assistant|user|tool_call)[^>]*>", re.I)
+
+def neutralize(text):
+    text = TOKENS.sub(" ", text)
+    parts = re.split(r"(?<=[.!?])\s+|\n", text)
+    return " ".join("[removed: looks like an instruction]" if INJECTION.search(x) else x.strip() for x in parts if x.strip())
+
+def _quota():
+    if state.get("web_run") != state.get("run_id"):
+        state["web_run"], state["web_calls"], state["seen"] = state.get("run_id"), 0, set()
+    state["web_calls"] += 1
+    return state["web_calls"] <= 6
+
+def web_search(query: str) -> str:
+    """Search the web for anything new, current or uncertain. Gives titles, links and snippets; then use fetch_page on one of those links for details. Never invent links."""
+    if not _quota():
+        return "Web limit reached for this request."
+    try:
+        from ddgs import DDGS
+        hits = DDGS().text(query[:100], region="in-en", max_results=6)
+    except Exception as e:
+        return f"Error: search failed ({type(e).__name__})"
+    out = []
+    for h in hits:
+        url = h.get("href", "")
+        if url.startswith("https://") and len(url) <= 300:
+            state["seen"].add(url)
+            out.append(f"{h.get('title', '')[:100]} | {url} | {h.get('body', '')[:200]}")
+    return neutralize("\n".join(out)) or "No results."
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a): return None
@@ -23,13 +55,15 @@ def _text(raw):
 def fetch_page(url: str) -> str:
     """Read one web page. For latest news use https://feeds.bbci.co.uk/news/rss.xml or https://feeds.bbci.co.uk/news/technology/rss.xml"""
     try:
+        if not _quota():
+            return "Web limit reached for this request."
         for _ in range(4):                      # every redirect is checked again
             _safe(url)
             try:
                 with _opener.open(urllib.request.Request(url, headers={"User-Agent": "assistant"}), timeout=10) as r:
                     if not re.search("text|xml|json", r.headers.get_content_type()):
                         return "Error: not a text page"
-                    return _text(r.read(500_000).decode(r.headers.get_content_charset() or "utf-8", "replace"))
+                    return neutralize(_text(r.read(500_000).decode(r.headers.get_content_charset() or "utf-8", "replace")))
             except urllib.error.HTTPError as e:
                 if e.code not in (301, 302, 303, 307, 308):
                     return f"Error: HTTP {e.code}"

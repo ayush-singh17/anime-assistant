@@ -9,7 +9,7 @@ def clean(s):
     s = re.sub(r"<\|channel>.*?<channel\|>", "", s or "", flags=re.S)
     return re.sub(r"<\|?channel\|?>", "", s).strip()
 
-JUNK = re.compile(r"(?:[\W_]+|thought|<\|.*)", re.S)
+JUNK = re.compile(r"(?:[\W_]*thought)*[\W_]*|<\|.*", re.S)
 
 def ask(messages, tools=None, images=None):
     if images:  # attach images to the last user message
