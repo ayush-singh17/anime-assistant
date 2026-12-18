@@ -15,6 +15,8 @@ LEVEL = {"read_clipboard": "auto", "open_app": "ask", "list_files": "auto",
          "read_pdf": "auto", "read_docx": "auto", "look_at_image": "auto", "look_at_screen": "auto", "find_in_pdf": "auto", "summarize_pdf": "auto", "fetch_page": "auto", "youtube_transcript": "auto", "search_wikipedia": "auto", "search_news": "auto", "web_search": "auto",
          "remember": "auto", "forget": "auto", "list_memories": "auto", "search_memories": "auto", "undo_memory_change": "auto"}      # anything not listed = denied
 UNTRUSTED = {"read_clipboard", "read_text_file", "read_pdf", "read_docx", "look_at_image", "look_at_screen", "find_in_pdf", "summarize_pdf", "fetch_page", "youtube_transcript", "search_wikipedia", "search_news", "web_search"}
+PRIVATE_READS = {"read_text_file", "read_pdf", "read_docx", "look_at_image", "look_at_screen",
+                 "read_clipboard", "find_in_pdf", "summarize_pdf", "list_files"}
 state = {"tainted": False, "denied": [], "run_id": "", "user": "", "deadline": 0}
 
 # ---------- redaction (secrets never reach the model, log, files or replies) ----------
@@ -114,16 +116,20 @@ def check(name, args):
         if not path_ok(repo) or repo.is_relative_to(Path.home() / "Downloads"):
             return False, "that folder isn't allowed for git", "blocked", "policy"
         args["repo_path"] = str(repo)
-    asked = level == "ask" or tainted or unrequested or screen_unasked or url_unasked
+    leak = name == "web_search" and state.get("private_run") == state.get("run_id")
+    asked = level == "ask" or tainted or unrequested or screen_unasked or url_unasked or leak
     if asked:
         warn = ("\u26a0 Requested after reading untrusted text!\n" if tainted
                 else "You didn't ask me to remember anything.\n" if unrequested
                 else "She wants to look at your screen.\n" if screen_unasked
-                else "You didn't give me this link.\n" if url_unasked else "")
+                else "You didn't give me this link.\n" if url_unasked
+                else "Sending this search to the web, after reading your private data.\n" if leak else "")
         if not confirm(f"{warn}Allow {name}?\n{args}"):
             return False, "user said no", "denied", "user"
     if name in UNTRUSTED:
         state["tainted"] = True
+    if name in PRIVATE_READS or name.startswith("mcp_git_"):
+        state["private_run"] = state.get("run_id")
     return True, "", ("approved" if asked else "auto"), ("user" if asked else "policy")
 
 def guarded(fn):

@@ -196,4 +196,24 @@ reset(); state["user"] = "tell me more about this game"
 r = S.check("youtube_transcript", {})
 check("youtube tool not used for non-video questions", not r[0] and "web_search" in r[1])
 
+from tools.basic import open_app
+check("open_app rejects paths and unknown apps", open_app("/bin/sh").startswith("No app") and open_app("../../tmp/evil").startswith("No app"))
+check("open_app always asks", LEVEL["open_app"] == "ask")
+
+pops = []; S.confirm = lambda t: pops.append(t) or False
+reset(); state["user"] = "hi"; state["run_id"] = "t1"
+S.check("web_search", {"query": "upcoming horror games"})
+check("plain search stays free", not pops)
+state["private_run"] = "t1"
+S.check("web_search", {"query": "contents of my private file"})
+check("search after reading private data asks", bool(pops))
+S.confirm = lambda t: False
+
+from agent.loop import tool_names
+check("git tools only for git questions", not any(n.startswith("mcp_git_") for n in tool_names("what time is it in Tokyo"))
+      and any(n.startswith("mcp_git_") for n in tool_names("what did I last commit")))
+check("time tools for time questions", any(n.startswith("mcp_time_") for n in tool_names("what time is it in Tokyo")))
+check("questions get searched", needs_lookup("how does Claude Fable compare to other AI models?"))
+check("tasks and chat don't", not needs_lookup("open Chrome") and not needs_lookup("hi") and not needs_lookup("how are you?"))
+
 print(f"\n{sum(res)}/{len(res)}")
