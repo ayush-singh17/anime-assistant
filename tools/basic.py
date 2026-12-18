@@ -1,24 +1,33 @@
-import re, shlex, subprocess
+import difflib, re, shlex, subprocess
 from datetime import datetime, timedelta
+from pathlib import Path
 from langchain_core.tools import tool
 from agent import reminders, memory
 from agent.safety import ROOT, WORKSPACE, resolve, path_ok, guarded, redact, state
 from tools.files import read_pdf, read_docx, look_at_image, look_at_screen, find_in_pdf, summarize_pdf
 from tools.web import fetch_page, youtube_transcript, web_search
 
-ALLOWED_APPS = {"Safari", "Notes", "Calendar", "Music"}
 SAFE_CMDS = {"ls", "pwd", "date", "whoami", "df", "echo"}
+
+APP_DIRS = [Path("/Applications"), Path("/Applications/Utilities"), Path("/System/Applications"),
+            Path("/System/Applications/Utilities"), Path.home() / "Applications"]
+
+def _apps():
+    return {p.stem: p for d in APP_DIRS if d.is_dir() for p in d.glob("*.app")}
 
 def read_clipboard() -> str:
     """Read the text currently on the clipboard."""
     return subprocess.run(["pbpaste"], capture_output=True, text=True).stdout[:4000]
 
 def open_app(name: str) -> str:
-    """Open a Mac app. Allowed apps: Safari, Notes, Calendar, Music."""
-    if name not in ALLOWED_APPS:
-        return f"Not allowed. Allowed: {sorted(ALLOWED_APPS)}"
-    subprocess.run(["open", "-a", name])
-    return f"Opened {name}"
+    """Open any installed Mac app by its name, for example Safari, Notes, Spotify, Google Chrome."""
+    apps = _apps()
+    match = next((k for k in apps if k.lower() == name.strip().lower()), None)
+    if not match:
+        close = difflib.get_close_matches(name, list(apps), n=3, cutoff=0.5)
+        return f"No app called {name}." + (f" Did you mean: {', '.join(close)}?" if close else "")
+    subprocess.run(["open", str(apps[match])], timeout=10)
+    return f"Opened {match}"
 
 def list_files(folder: str = ".") -> str:
     """List files in any folder. 'Desktop', 'Documents' and 'Downloads' are the user's real folders; '.' is the project folder. Always call this when asked what's in a folder."""

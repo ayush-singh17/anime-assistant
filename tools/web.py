@@ -17,21 +17,23 @@ def _quota():
     state["web_calls"] += 1
     return state["web_calls"] <= 6
 
-def web_search(query: str) -> str:
-    """Search the web for anything new, current or uncertain. Gives titles, links and snippets; then use fetch_page on one of those links for details. Never invent links."""
+def web_search(query: str, recent: bool = False) -> str:
+    """Search the web. Set recent=True for latest news or anything from the last few weeks. Gives dates, titles, links and snippets; then use fetch_page on one link for details. Never invent links."""
     if not _quota():
         return "Web limit reached for this request."
     try:
         from ddgs import DDGS
-        hits = DDGS().text(query[:100], region="in-en", max_results=6)
+        d = DDGS()
+        hits = (d.news(query[:100], region="in-en", timelimit="m", max_results=8) if recent
+                else d.text(query[:100], region="in-en", max_results=6))
     except Exception as e:
         return f"Error: search failed ({type(e).__name__})"
     out = []
     for h in hits:
-        url = h.get("href", "")
+        url = h.get("url") or h.get("href", "")
         if url.startswith("https://") and len(url) <= 300:
             state["seen"].add(url)
-            out.append(f"{h.get('title', '')[:100]} | {url} | {h.get('body', '')[:200]}")
+            out.append(f"{str(h.get('date', ''))[:10]} | {h.get('title', '')[:100]} | {url} | {h.get('body', '')[:200]}")
     return neutralize("\n".join(out)) or "No results."
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
