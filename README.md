@@ -80,6 +80,14 @@ flowchart TD
     Gate --> MCP["Local MCP servers"]
 ```
 
+### Baseline Results
+
+- **100% pass rate** reported by the developer on a MacBook Pro (M5 Pro, 24 GB).
+- **54 task cases and 58 security-suite checks** in the current [test suite](#tests).
+- **Easy to moderate difficulty.** Most cases check tool selection or expected text. Harder cases cover planted instructions, symlinks, and concurrent requests.
+
+### Components
+
 The companion uses WebP frames for blinking, expressions, and speech animation. FastAPI streams the reply back in pieces so speech can start while the model is still generating text.
 
 | Component | Implementation |
@@ -149,6 +157,8 @@ This self-assessment maps the implementation to the [OWASP Top 10 for Agentic Ap
 | ASI10 · Rogue behavior | The kill switch and audit log help stop and review tool use. | The switch cannot immediately cancel an active operation. The audit log is a local file. |
 
 ## Tests
+
+The baseline describes one reported run. The task runner can count a tool call as a match even when the approval dialog is denied. One security check expects a popup for an unsolicited YouTube link, while the current policy blocks that request immediately. Recheck the printed totals before citing a pass rate for a specific revision.
 
 Use a disposable checkout for the full suite. The sample generator writes to `inbox/`, the task runner replaces the Mac clipboard, and the security script creates and removes `data/STOP`. Some checks use live models or external services.
 
